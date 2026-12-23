@@ -1,6 +1,6 @@
 name: Build luci-app-rtl9617c-multiwan (IMM rtl9617c master)
 on:
-  workflow_dispatch: # 手动点按钮跑，推荐
+  workflow_dispatch:
   push:
     branches: [ main ]
 
@@ -8,16 +8,15 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Install build dependencies
+      - name: Prepare host dependencies
         run: |
           sudo apt update
-          sudo apt install -y build-essential ccache libncursesw5-dev gawk git gettext libssl-dev xsltproc rsync python3 python3-pip
+          sudo apt install -y build-essential ccache libncursesw5-dev gawk git gettext libssl-dev xsltproc rsync python3 python3-pip cmake
 
-      - name: Clone crysister rtl9617c ImmortalWrt
+      - name: Clone ImmortalWrt + packages
         run: |
           git clone --depth 1 --branch master https://github.com/crysister/rtl9617c-immortalwrt.git openwrt
           cd openwrt
-          # 作者配套包源（里面包含该插件优先）
           git clone https://github.com/crysister/rtl9617c-packages.git package/rtl9617c-packages
 
       - name: Feeds & config
@@ -25,15 +24,25 @@ jobs:
           cd openwrt
           ./scripts/feeds update -a
           ./scripts/feeds install -a
-          # 注意：如果目标名字不对，这里会失效，后面看日志修正
           echo "CONFIG_TARGET_rtl9617c=y" > .config
           echo "CONFIG_PACKAGE_luci-app-rtl9617c-multiwan=m" >> .config
           make defconfig
 
-      - name: Compile package
+      - name: Download all sources
         run: |
           cd openwrt
-          make package/luci-app-rtl9617c-multiwan/compile V=s
+          make download -j1
+
+      - name: Build host tools + toolchain
+        run: |
+          cd openwrt
+          make tools/install -j1
+          make toolchain/install -j1
+
+      - name: Build the package
+        run: |
+          cd openwrt
+          make package/luci-app-rtl9617c-multiwan/compile V=s -j1
 
       - name: Upload apk artifact
         uses: actions/upload-artifact@v4
